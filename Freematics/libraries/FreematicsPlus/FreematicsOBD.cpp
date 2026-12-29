@@ -193,8 +193,11 @@ int COBD::normalizeData(byte pid, char* data)
 	case PID_HYBRID_BATTERY_PERCENTAGE:
 		result = getPercentageValue(data);
 		break;
-	case PID_MAF_FLOW: // grams/sec
-		result = getLargeValue(data) / 100;
+	case PID_MAF_FLOW: // raw, in 0.01 grams/sec
+		// The result is intended to be converted to a float
+		// by the function calling this, so divide by 100.0f
+		// in the calling function to get the real value
+		result = getLargeValue(data);
 		break;
 	case PID_TIMING_ADVANCE:
 		result = (int)(getSmallValue(data) / 2) - 64;

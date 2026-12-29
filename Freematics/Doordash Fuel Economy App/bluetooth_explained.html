@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How the Freematics talks to your phone</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f6f7;--card:#fff;--ink:#13232c;--mute:#50636e;--line:#cbd7dc;--board:#0a6680;--boardbg:#d9edf2;--phone:#b0440f;--phonebg:#fbe5d8;--code:#e8eff1;--com:#5a6d62;--str:#8a4a00;--kw:#0a6680}
+@media (prefers-color-scheme:dark){:root{--bg:#0f191e;--card:#17252c;--ink:#e4edf0;--mute:#9db0b9;--line:#2f434d;--board:#6cc6de;--boardbg:#12404e;--phone:#f7a274;--phonebg:#542a14;--code:#0a1216;--com:#8fa598;--str:#eab676;--kw:#7bcbe0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:48px 20px 80px}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.12;letter-spacing:-.02em;margin:0 0 16px;text-wrap:balance}
+h2{font-size:27px;line-height:1.25;margin:64px 0 12px;letter-spacing:-.01em;text-wrap:balance}
+h3{font-size:19px;margin:40px 0 8px}
+p,li{max-width:68ch}p{margin:0 0 14px}
+code,pre,.m{font-family:"Cascadia Code","Cascadia Mono",Consolas,monospace}
+code{font-size:.87em;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.b{color:var(--board);font-weight:600}.p{color:var(--phone);font-weight:600}
+nav{display:flex;flex-wrap:wrap;gap:6px 20px;margin:20px 0 0}a{color:var(--board)}
+figure{margin:22px 0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.sc{overflow-x:auto}figure svg{display:block;width:100%;min-width:640px;height:auto}
+figcaption{color:var(--mute);font-size:15px;margin-top:12px}
+svg text{font-family:"Segoe UI",system-ui,sans-serif;font-size:15px;fill:var(--ink)}
+svg .mo{font-family:"Cascadia Code",Consolas,monospace;font-size:13px;fill:var(--mute)}
+svg .h{font-weight:600;font-size:17px}svg .mu{fill:var(--mute)}
+.fb{fill:var(--boardbg);stroke:var(--board)}.fp{fill:var(--phonebg);stroke:var(--phone)}
+.lb{stroke:var(--board);fill:none;stroke-width:2}.lp{stroke:var(--phone);fill:none;stroke-width:2}
+.hb{fill:var(--board)}.hp{fill:var(--phone)}.band{fill:var(--code)}
+pre{margin:0;background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.65}
+pre .n{display:inline-block;width:3ch;margin-right:1.5ch;text-align:right;color:var(--mute);user-select:none}
+.c{color:var(--com)}.s{color:var(--str)}.k{color:var(--kw)}
+.step{margin:0 0 30px}.step>p,.step>ul{margin-top:12px}
+.pk{display:flex;gap:3px;font-size:14px;text-align:center}.pk div{padding:12px 4px;border-radius:5px;background:var(--code);min-width:0}.pk .on{background:var(--boardbg);font-weight:600}
+.nest{border:1.5px solid var(--board);border-radius:10px;padding:14px;margin-top:12px}.nest .nest{background:var(--boardbg)}.nest .nest .nest{background:var(--card)}
+.nest small{color:var(--mute);font-size:14px;display:block}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sim{display:grid;grid-template-columns:1fr 1fr;gap:16px}.dev{border-radius:10px;padding:16px;border:1.5px solid}
+.dev.x{background:var(--boardbg);border-color:var(--board)}.dev.y{background:var(--phonebg);border-color:var(--phone)}
+.val{font-size:32px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.3}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+button{font:inherit;font-size:16px;padding:8px 16px;border-radius:7px;border:1.5px solid var(--phone);background:var(--card);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--phone);color:var(--card)}button:focus-visible,a:focus-visible{outline:3px solid var(--board);outline-offset:2px}
+#log{min-height:1.6em;margin:12px 0 0;color:var(--mute);font-size:15px}
+.by{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}.by div{background:var(--boardbg);border-radius:6px;padding:10px 2px;font-size:20px}
+table{border-collapse:collapse;width:100%;font-size:15.5px}th,td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
+@media(max-width:600px){.two,.sim{grid-template-columns:1fr}h2{margin-top:48px}}
+</style></head><body><main>
+<h1>How the Freematics talks to your phone</h1>
+<p>Your car's airflow reading crosses from the ESP32 to your Android app over Bluetooth Low Energy (BLE), and the phone now updates by itself every two seconds. This page explains how BLE works, assuming you've never used it, then goes through the code on both sides.</p>
+<p>Throughout, <span class="b">blue is the ESP32 board</span> and <span class="p">orange is the phone</span>.</p>
+<nav><a href="#roles">Who does what</a><a href="#adv">Being found</a><a href="#talk">The conversation</a><a href="#gatt">How data is organized</a><a href="#rn">Read or notify</a><a href="#changed">What changed</a><a href="#bytes">The bytes</a><a href="#code">The ESP32 code</a><a href="#app">The app code</a><a href="#trip">When it goes wrong</a></nav>
+
+<h2 id="roles">One side has the data, the other wants it</h2>
+<figure><div class="sc"><svg viewBox="0 0 800 210" role="img" aria-label="The ESP32 board is the peripheral and server that holds the data. The phone is the central and client that asks for it.">
+<rect class="fb" x="20" y="25" width="270" height="160" rx="12"/><text class="h" x="155" y="62" text-anchor="middle">ESP32 board</text><text x="155" y="96" text-anchor="middle">Has the data</text><text x="155" y="122" text-anchor="middle">Announces itself, then waits</text><text class="mu" x="155" y="158" text-anchor="middle">Peripheral / server</text>
+<rect class="fp" x="510" y="25" width="270" height="160" rx="12"/><text class="h" x="645" y="62" text-anchor="middle">Phone</text><text x="645" y="96" text-anchor="middle">Wants the data</text><text x="645" y="122" text-anchor="middle">Searches, connects, asks</text><text class="mu" x="645" y="158" text-anchor="middle">Central / client</text>
+<path class="lb" d="M312 85q14 20 0 40M330 73q24 32 0 64M348 61q34 44 0 88"/><path class="lp" d="M488 85q-14 20 0 40M470 73q-24 32 0 64M452 61q-34 44 0 88"/>
+<text class="mu" x="400" y="188" text-anchor="middle">2.4 GHz radio</text></svg></div>
+<figcaption>If you know I²C or SPI, it can feel backwards. The small device with the data is the <b>server</b>, and the powerful phone is the <b>client</b>.</figcaption></figure>
+<p><b>Why "Low Energy"?</b> Classic Bluetooth streams continuously, which suits headphones. BLE sends small packets and lets the radio sleep in between, which suits sensors. A four-byte reading every two seconds is exactly what it's for.</p>
+
+<h2 id="adv">Before connecting, the board announces itself</h2>
+<p>The board broadcasts a tiny packet over and over, about every 20 to 40 ms. This is <b>advertising</b>. It's like a shop sign: anyone walking past can read it, and the board doesn't know who has. The phone listens for these packets, which is <b>scanning</b>.</p>
+<figure><div class="pk"><div style="flex:3">Flags<br>3</div><div class="on" style="flex:18">Name: FuelEfficiencyPi<br>18 bytes</div><div style="flex:9">Power, timing<br>9</div></div>
+<figcaption>An advertising packet holds at most 31 bytes. Your app looks for one thing in it: the name. The airflow reading isn't in here; that needs a connection.</figcaption></figure>
+
+<h2 id="talk">The whole conversation, start to finish</h2>
+<p>Read this from top to bottom. The function names at the sides show which code is involved at each step.</p>
+<figure><div class="sc"><svg viewBox="0 0 860 650" role="img" aria-label="Sequence: the board advertises, the phone connects, asks what is available and subscribes. The board then sends every new reading without being asked.">
+<defs><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hb" d="M0 0L10 5L0 10z"/></marker><marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hp" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="band" x="0" y="56" width="860" height="94"/><rect class="band" x="0" y="216" width="860" height="104"/><rect x="0" y="430" width="860" height="210" class="fb" stroke="none" style="stroke:none"/>
+<text class="h" x="230" y="32" text-anchor="middle">ESP32 board</text><text class="h" x="630" y="32" text-anchor="middle">Phone</text>
+<path class="lb" d="M230 44V640"/><path class="lp" d="M630 44V640"/>
+<text class="h" x="12" y="80">1 Announce</text><text class="mo" x="12" y="104">startAdvertising()</text>
+<path class="lb" stroke-dasharray="6 5" marker-end="url(#ab)" d="M232 96H626"/><path class="lb" stroke-dasharray="6 5" marker-end="url(#ab)" d="M232 118H626"/><path class="lb" stroke-dasharray="6 5" marker-end="url(#ab)" d="M232 136H626"/><text x="430" y="84" text-anchor="middle">"I'm FuelEfficiencyPi" (repeats)</text><text class="mo" x="646" y="104">onScanResult</text>
+<text class="h" x="12" y="180">2 Connect</text><path class="lp" marker-end="url(#ap)" d="M628 194H234"/><text x="430" y="184" text-anchor="middle">"Let's connect"</text><text class="mo" x="646" y="198">connectGatt</text>
+<text class="h" x="12" y="240">3 Discover</text><path class="lp" marker-end="url(#ap)" d="M628 256H234"/><text x="430" y="246" text-anchor="middle">"What do you have?"</text><text class="mo" x="646" y="260">discoverServices</text>
+<path class="lb" marker-end="url(#ab)" d="M232 300H626"/><text x="430" y="290" text-anchor="middle">"Service ...def0, holding ...def1"</text><text class="mo" x="646" y="304">onServicesDiscovered</text>
+<text class="h" x="12" y="346">4 Subscribe</text><text class="mu" x="12" y="368">Once per connection</text><path class="lp" marker-end="url(#ap)" d="M628 362H234"/><text x="430" y="352" text-anchor="middle">"Send me every new value"</text><text class="mo" x="646" y="366">writeDescriptor</text>
+<path class="lb" marker-end="url(#ab)" d="M232 406H626"/><text x="430" y="396" text-anchor="middle">"OK"</text><text class="mo" x="646" y="410">onDescriptorWrite</text>
+<text class="h" x="12" y="460">5 Live updates</text><text class="mu" x="12" y="482">Repeats by itself</text><text class="mo" x="12" y="506">notify()</text>
+<path class="lb" marker-end="url(#ab)" d="M232 476H626"/><text x="430" y="466" text-anchor="middle">"3.42"</text><text class="mo" x="646" y="480">onCharacteristicChanged</text>
+<path class="lb" marker-end="url(#ab)" d="M232 530H626"/><text x="430" y="520" text-anchor="middle">"3.43" (2 seconds later)</text><text class="mo" x="646" y="534">onCharacteristicChanged</text>
+<path class="lb" marker-end="url(#ab)" d="M232 584H626"/><text x="430" y="574" text-anchor="middle">"12.17" (2 seconds later)</text><text class="mo" x="646" y="588">onCharacteristicChanged</text>
+<text class="mu" x="430" y="622" text-anchor="middle">...until one side disconnects</text></svg></div>
+<figcaption>The phone asks once, in step 4. After that every arrow goes one way: the board speaks and the phone listens.</figcaption></figure>
+
+<h2 id="gatt">Data is organized like folders and files</h2>
+<p>Once connected, both sides follow a set of rules called <b>GATT</b>. Think of a folder with a file inside it. Each one has a long ID called a <b>UUID</b>, so the phone can ask for exactly the right thing.</p>
+<figure><div class="nest"><b>Server</b><small>The ESP32 itself</small>
+<div class="nest"><b>Service</b>, the folder<small class="m">12345678-...-56789abcdef0</small>
+<div class="nest"><b>Characteristic</b>, the file<small class="m">12345678-...-56789abcdef1</small>
+<div class="two" style="margin-top:12px"><div><b>Value</b><br>3.42 g/s, as 4 bytes</div><div><b>Allowed actions</b><br>Read, notify</div></div>
+<p style="margin:12px 0 0"><b>Descriptor <span class="m">0x2902</span></b><br>The on/off switch for notifications. The phone sets it.</p></div></div></div>
+<figcaption>The two UUIDs differ only in their last digit: <code>0</code> for the service, <code>1</code> for the characteristic.</figcaption></figure>
+
+<h2 id="rn">Read asks once, notify keeps you posted</h2>
+<p>Try it. The simulated board takes a new reading every two seconds. Press <b>Read once</b> and the phone's number goes stale. Turn on <b>Subscribe</b> and it follows.</p>
+<figure><div class="sim"><div class="dev x"><span class="b">ESP32 board</span><div class="val" id="bv">3.42</div>g/s, latest reading</div><div class="dev y"><span class="p">Phone screen</span><div class="val" id="pv">--</div>g/s, on display</div></div>
+<div class="btns"><button id="rd">Read once</button><button id="sb" aria-pressed="false">Subscribe</button></div><p id="log" role="status">The phone hasn't asked for anything yet.</p></figure>
+<p>In firmware terms, reading is <b>polling</b> and notifying is like an <b>interrupt</b>. Your ESP32 supports both. Your app now uses notify.</p>
+
+<h2 id="changed">What changed to make it live</h2>
+<p>The ESP32 was already calling <code>notify()</code> for every reading, but the phone had never subscribed, so nothing was sent. <b>Only the app had to change.</b></p>
+<figure><div class="sc"><svg viewBox="0 0 800 270" role="img" aria-label="Before, the phone read 3.42 once and kept showing it while the board moved on. Now every new board reading reaches the phone.">
+<text class="mu" x="190" y="24" text-anchor="middle">0 s</text><text class="mu" x="350" y="24" text-anchor="middle">2 s</text><text class="mu" x="510" y="24" text-anchor="middle">4 s</text><text class="mu" x="670" y="24" text-anchor="middle">6 s</text>
+<text class="h" x="8" y="62">Before</text><text class="mu" x="8" y="86">Board</text><text class="mu" x="8" y="136">Phone</text>
+<g text-anchor="middle"><rect class="fb" x="130" y="64" width="120" height="30" rx="5"/><text x="190" y="84">3.42</text><rect class="fb" x="290" y="64" width="120" height="30" rx="5"/><text x="350" y="84">3.43</text><rect class="fb" x="450" y="64" width="120" height="30" rx="5"/><text x="510" y="84">12.17</text><rect class="fb" x="610" y="64" width="120" height="30" rx="5"/><text x="670" y="84">4.35</text>
+<rect class="fp" x="130" y="116" width="600" height="30" rx="5"/><text x="430" y="136">3.42, and it stays there</text></g>
+<path class="lp" d="M190 96V114"/>
+<text class="h" x="8" y="188">Now</text><text class="mu" x="8" y="212">Board</text><text class="mu" x="8" y="258">Phone</text>
+<g text-anchor="middle"><rect class="fb" x="130" y="190" width="120" height="30" rx="5"/><text x="190" y="210">3.42</text><rect class="fb" x="290" y="190" width="120" height="30" rx="5"/><text x="350" y="210">3.43</text><rect class="fb" x="450" y="190" width="120" height="30" rx="5"/><text x="510" y="210">12.17</text><rect class="fb" x="610" y="190" width="120" height="30" rx="5"/><text x="670" y="210">4.35</text>
+<rect class="fp" x="130" y="238" width="120" height="30" rx="5"/><text x="190" y="258">3.42</text><rect class="fp" x="290" y="238" width="120" height="30" rx="5"/><text x="350" y="258">3.43</text><rect class="fp" x="450" y="238" width="120" height="30" rx="5"/><text x="510" y="258">12.17</text><rect class="fp" x="610" y="238" width="120" height="30" rx="5"/><text x="670" y="258">4.35</text></g>
+<path class="lb" d="M190 220V238M350 220V238M510 220V238M670 220V238"/></svg></div></figure>
+<div class="sc"><table><thead><tr><th>In the app</th><th>Before</th><th>Now</th></tr></thead><tbody>
+<tr><td>After discovering services</td><td><code>readCharacteristic</code></td><td><code>setCharacteristicNotification</code>, then <code>writeDescriptor</code></td></tr>
+<tr><td>Where values arrive</td><td><code>onCharacteristicRead</code>, once</td><td><code>onCharacteristicChanged</code>, every time</td></tr>
+<tr><td>On screen</td><td>Fuel Efficiency = 3.4</td><td>MAF = 3.42 g/s</td></tr>
+<tr><td>After disconnecting</td><td>Old number stays</td><td>Resets to <code>MAF --</code></td></tr></tbody></table></div>
+
+<h2 id="bytes">The number travels as four raw bytes</h2>
+<p>BLE doesn't know what a float is. It only moves bytes, so both sides have to agree on the layout. Here's 3.42:</p>
+<figure><div class="by m"><div>48</div><div>E1</div><div>5A</div><div>40</div></div><figcaption>The 32-bit float <code>0x405AE148</code>, sent lowest byte first (little-endian). The ESP32 already stores floats this way, so it needs no conversion. The app decodes it with <code>ByteOrder.LITTLE_ENDIAN</code>.</figcaption></figure>
+
+<h2 id="code">The ESP32 code, line by line</h2>
+<p>None of this changed for live updates. Line numbers match your current <code>main.cpp</code>, and OBD-only lines are left out.</p>
+
+<h3>Setup at the top of the file</h3>
+<div class="step"><pre><span class="n">3</span><span class="k">#include</span> &lt;BLEDevice.h&gt;        <span class="c">// Bluetooth Low Energy, part of the ESP32 Arduino framework</span>
+<span class="n">4</span><span class="k">#include</span> &lt;BLE2902.h&gt;          <span class="c">// descriptor the phone writes to turn notifications on</span></pre><p><b>Line 3</b> brings in the ESP32's BLE classes: device, server, service, characteristic and advertising. <b>Line 4</b> adds a ready-made version of the <code>0x2902</code> on/off switch.</p></div>
+<div class="step"><pre><span class="n">7</span><span class="k">#define</span> BLE_DEVICE_NAME     <span class="s">"FuelEfficiencyPi"</span>
+<span class="n">8</span><span class="k">#define</span> SERVICE_UUID        <span class="s">"12345678-1234-5678-1234-56789abcdef0"</span>
+<span class="n">9</span><span class="k">#define</span> CHARACTERISTIC_UUID <span class="s">"12345678-1234-5678-1234-56789abcdef1"</span></pre><p>The agreement between board and phone. <b>Line 7</b> is the name the app scans for. <b>Lines 8 and 9</b> are the folder and file IDs. If any of them differs from <code>MainActivity.java</code>, the app won't find the board or won't find the value.</p></div>
+<div class="step"><pre><span class="n">17</span>QueueHandle_t mafQueue;</pre><p>The handle for a FreeRTOS queue. This isn't Bluetooth itself. It's how readings get from <code>obdTask</code> on core 1 to <code>bleTask</code> on core 0.</p></div>
+
+<h3>What happens when the phone leaves</h3>
+<div class="step"><pre><span class="n">20</span><span class="k">class</span> ServerCallbacks : <span class="k">public</span> BLEServerCallbacks {
+<span class="n">21</span>  <span class="k">void</span> onDisconnect(BLEServer *server) <span class="k">override</span> {
+<span class="n">22</span>    BLEDevice::startAdvertising();
+<span class="n">23</span>  }
+<span class="n">24</span>};</pre><p><b>Line 20</b> makes your own version of the library's <code>BLEServerCallbacks</code> class. You fill in the events you care about, and the library calls them, much like overriding a virtual event handler in Qt.</p><p><b>Line 21</b> runs when a phone disconnects. <code>override</code> asks the compiler to confirm you're really replacing a library function, which catches typos.</p><p><b>Line 22</b> starts announcing again. Advertising stops when a phone connects, so without this line you could connect only once per power-up.</p></div>
+
+<h3>Building the server</h3>
+<div class="step"><pre><span class="n">27</span><span class="k">void</span> bleTask(<span class="k">void</span> *pv) 
+<span class="n">28</span>{
+<span class="n">29</span>  BLEDevice::init(BLE_DEVICE_NAME);</pre><p><b>Line 27</b> is the task function. <code>pv</code> is an optional parameter that FreeRTOS passes in; it's unused here. <b>Line 29</b> powers up the Bluetooth radio and software, and sets the device name.</p></div>
+<div class="step"><pre><span class="n">30</span>  BLEServer *server = BLEDevice::createServer();
+<span class="n">31</span>  server-&gt;setCallbacks(<span class="k">new</span> ServerCallbacks());</pre><p><b>Line 30</b> creates the server, the outermost box in the folder diagram. <b>Line 31</b> hands it the disconnect handler from above. <code>new</code> creates it on the heap. It's never deleted, which is fine because it's needed for as long as the board is on.</p></div>
+<div class="step"><pre><span class="n">33</span>  BLEService *service = server-&gt;createService(SERVICE_UUID);
+<span class="n">34</span>  BLECharacteristic *mafChar = service-&gt;createCharacteristic(
+<span class="n">35</span>      CHARACTERISTIC_UUID,
+<span class="n">36</span>      BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);</pre><p><b>Line 33</b> creates the folder. <b>Lines 34 to 36</b> create the file inside it, called <code>mafChar</code> here. The <code>|</code> combines two bit flags, just like setting bits in a register: the phone may <b>read</b> the value and may receive <b>notifications</b>. It can't write to it.</p></div>
+<div class="step"><pre><span class="n">37</span>  mafChar-&gt;addDescriptor(<span class="k">new</span> BLE2902());</pre><p>Attaches the notification switch. It starts off, and the phone turns it on by writing <code>01 00</code> to it. That write is step 4, "Subscribe".</p></div>
+<div class="step"><pre><span class="n">39</span>  <span class="k">float</span> maf = NAN;
+<span class="n">40</span>  mafChar-&gt;setValue(maf);     <span class="c">// 4-byte little-endian float, same as struct.pack('&lt;f')</span>
+<span class="n">41</span>  service-&gt;start();</pre><p><b>Line 39</b> starts with <code>NAN</code>, "not a number", because there's no reading yet. <b>Line 40</b> copies its four bytes into the characteristic. A phone that reads it this early gets <code>NaN</code> and not a believable wrong number. <b>Line 41</b> makes the finished service available.</p></div>
+
+<h3>Becoming visible</h3>
+<div class="step"><pre><span class="n">44</span>  BLEDevice::getAdvertising()-&gt;setScanResponse(false);
+<span class="n">45</span>  BLEDevice::startAdvertising();
+<span class="n">46</span>  Serial.println(<span class="s">"BLE advertising as "</span> BLE_DEVICE_NAME);</pre><p><b>Line 44</b>: a board can split its announcement into a main packet and an extra one sent only on request, the "scan response". Turning the extra one off puts the name in the main packet, so the phone sees it straight away.</p><p><b>Line 45</b> starts the repeating announcement. From here the Bluetooth software handles it in the background. <b>Line 46</b> prints a message so you can see in the serial monitor that it got this far.</p></div>
+
+<h3>The loop that sends readings</h3>
+<div class="step"><pre><span class="n">48</span>  <span class="k">for</span> (;;) {
+<span class="n">49</span>    <span class="c">// Blocked here, using no CPU, until obdTask posts a reading</span>
+<span class="n">50</span>    xQueueReceive(mafQueue, &amp;maf, portMAX_DELAY);
+<span class="n">51</span>    mafChar-&gt;setValue(maf);   <span class="c">// returned when the phone does a read</span>
+<span class="n">52</span>    mafChar-&gt;notify();        <span class="c">// pushed to the phone if it has subscribed</span>
+<span class="n">53</span>  }</pre><p><b>Line 48</b> loops forever, since a FreeRTOS task must never return.</p><p><b>Line 50</b> waits for a reading and copies it into <code>maf</code>. <code>portMAX_DELAY</code> means "wait as long as it takes". The task is Blocked meanwhile and uses no CPU.</p><p><b>Line 51</b> updates the stored value. Nothing is transmitted yet; it's simply the value that <code>notify()</code> is about to send.</p><p><b>Line 52</b> is the live update. It pushes the value to the phone if it has <b>subscribed</b>. If nobody is connected or subscribed, it does nothing.</p></div>
+
+<h3>Where it connects to the rest</h3>
+<div class="step"><pre><span class="n">84</span>    xQueueOverwrite(mafQueue, &amp;maf);   <span class="c">// hand the reading to bleTask, never blocks</span></pre><p>In <code>obdTask</code>. Puts the newest reading in the queue, replacing an old one if it's still there. It never waits, so Bluetooth can't slow down the car readings.</p></div>
+<div class="step"><pre><span class="n">101</span>  mafQueue = xQueueCreate(1, sizeof(<span class="k">float</span>));   <span class="c">// must exist before either task runs</span></pre><p>In <code>setup()</code>. Creates a queue with room for one float. This has to come before the tasks start, because both use it.</p></div>
+<div class="step"><pre><span class="n">103</span>  xTaskCreatePinnedToCore(bleTask, <span class="s">"ble"</span>, 6144, NULL, 1, NULL, 0);</pre><p>Also in <code>setup()</code>. Starts <code>bleTask</code>. In order, the values are: the function, a name for debugging, 6144 bytes of stack, no parameter, priority 1, no handle needed, and <b>core 0</b>. The ESP32's own Bluetooth software runs on core 0 too.</p></div>
+
+<h2 id="app">The app code that makes it live</h2>
+<p>These lines are in <code>MainActivity.java</code>. The callbacks run on a background thread, so anything that touches the screen goes through <code>runOnUiThread</code>, like a queued signal in Qt.</p>
+<h3>The switch's ID</h3>
+<div class="step"><pre><span class="n">51</span><span class="k">private</span> <span class="k">static</span> <span class="k">final</span> UUID NOTIFY_SWITCH_UUID =
+<span class="n">52</span>        UUID.fromString(<span class="s">"00002902-0000-1000-8000-00805f9b34fb"</span>);</pre><p>The same <code>0x2902</code> switch as <code>BLE2902</code> on the ESP32, written out in full. Unlike your other two UUIDs, this one is set by the Bluetooth standard and is the same on every device.</p></div>
+<h3>Subscribing takes two steps</h3>
+<div class="step"><pre><span class="n">284</span>gatt.setCharacteristicNotification(characteristic, true);</pre><p><b>Step 1 is local to the phone.</b> It tells Android to pass this value's notifications to your app. Nothing goes over the air.</p></div>
+<div class="step"><pre><span class="n">288</span>BluetoothGattDescriptor notifySwitch =
+<span class="n">289</span>        characteristic.getDescriptor(NOTIFY_SWITCH_UUID);
+<span class="n">290</span><span class="k">if</span> (notifySwitch == <span class="k">null</span>) {
+<span class="n">291</span>    runOnUiThread(() -&gt; statusText.setText(<span class="s">"Device can't send live updates"</span>));
+<span class="n">292</span>    <span class="k">return</span>;
+<span class="n">293</span>}
+<span class="n">294</span>gatt.writeDescriptor(notifySwitch,
+<span class="n">295</span>        BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);</pre><p><b>Step 2 goes to the ESP32.</b> It finds the switch, stops with a message if there isn't one, then writes the bytes <code>01 00</code>, meaning "on". Leaving this out is the classic mistake: everything looks connected, but no values ever arrive.</p></div>
+<h3>Hearing back</h3>
+<div class="step"><pre><span class="n">300</span><span class="k">public</span> <span class="k">void</span> onDescriptorWrite(BluetoothGatt gatt, BluetoothGattDescriptor descriptor,
+<span class="n">301</span>                              int status) {
+<span class="n">302</span>    <span class="c">// The ESP32 answered our "on" request.</span>
+<span class="n">303</span>    runOnUiThread(() -&gt; statusText.setText(status == BluetoothGatt.GATT_SUCCESS
+<span class="n">304</span>            ? <span class="s">"Connected, live updates on"</span>
+<span class="n">305</span>            : <span class="s">"Subscribe failed ("</span> + status + <span class="s">")"</span>));
+<span class="n">306</span>}
+<span class="n">307</span></pre><p>The ESP32's answer to step 2. The status line shows either "Connected, live updates on" or the error number.</p></div>
+<div class="step"><pre><span class="n">309</span><span class="k">public</span> <span class="k">void</span> onCharacteristicChanged(BluetoothGatt gatt,
+<span class="n">310</span>                                    BluetoothGattCharacteristic characteristic,
+<span class="n">311</span>                                    byte[] value) {
+<span class="n">312</span>    <span class="c">// Fires every time the ESP32 calls notify(), about every 2 s.</span>
+<span class="n">313</span>    String text = formatMaf(value);
+<span class="n">314</span>    runOnUiThread(() -&gt; valueText.setText(text));
+<span class="n">315</span>}</pre><p><b>This is the "over and over" part, and there's no loop.</b> Android calls this function each time the ESP32 runs <code>notify()</code>. It turns the bytes into text and updates the screen.</p></div>
+<h3>From bytes to text</h3>
+<div class="step"><pre><span class="n">319</span><span class="k">private</span> <span class="k">static</span> String formatMaf(byte[] value) {
+<span class="n">320</span>    <span class="k">if</span> (value.length != 4) <span class="k">return</span> <span class="s">"Unexpected data ("</span> + value.length + <span class="s">" bytes)"</span>;
+<span class="n">321</span>
+<span class="n">322</span>    <span class="k">float</span> maf = ByteBuffer.wrap(value).order(ByteOrder.LITTLE_ENDIAN).getFloat();
+<span class="n">323</span>
+<span class="n">324</span>    <span class="c">// The ESP32 sends NaN when the car didn't answer.</span>
+<span class="n">325</span>    <span class="k">return</span> Float.isNaN(maf) ? <span class="s">"MAF: no reading"</span> : String.format(<span class="s">"MAF = %.2f g/s"</span>, maf);
+<span class="n">326</span>}</pre><p>Checks that exactly four bytes arrived, then reads them as a little-endian float. If it's <code>NaN</code>, the car didn't answer, so the screen says "no reading". Otherwise it shows two decimals, matching the sensor's precision.</p></div>
+
+<h2 id="trip">When it goes wrong</h2>
+<div class="sc"><table><thead><tr><th>What you see</th><th>Likely reason</th></tr></thead><tbody>
+<tr><td>The app never finds the board</td><td>It's already connected to a phone, so it isn't announcing. Or the name doesn't match.</td></tr>
+<tr><td>"Characteristic not found"</td><td>A UUID differs between <code>main.cpp</code> and <code>MainActivity.java</code>.</td></tr>
+<tr><td>"Live updates on", but still <code>MAF --</code></td><td>The ESP32 hasn't sent anything. It only sends once it has connected to the car, so check that the engine is on.</td></tr>
+<tr><td><code>MAF: no reading</code></td><td>Bluetooth works, but the car didn't answer that request.</td></tr>
+<tr><td>"Subscribe failed"</td><td>The ESP32 rejected the switch. Turn Bluetooth off and on, then scan again.</td></tr>
+<tr><td>A wild or nonsense number</td><td>The two sides disagree on the byte layout.</td></tr></tbody></table></div>
+<p style="margin-top:20px">One more thing to know: this code doesn't use pairing or encryption, so anyone nearby can connect and read the value. The name and UUIDs aren't secrets, because the board gives them to any phone that asks. That's harmless for airflow, but don't send anything private this way.</p>
+</main><script>
+(function(){var r=[3.42,3.43,12.17,4.35,6.35,3.76,19.03,3.34],i=0,sub=false,$=function(x){return document.getElementById(x)};
+function show(){$('pv').textContent=r[i].toFixed(2)}
+setInterval(function(){i=(i+1)%r.length;$('bv').textContent=r[i].toFixed(2);if(sub)show()},2000);
+$('rd').onclick=function(){show();$('log').textContent=sub?'Read '+r[i].toFixed(2)+'. Notifications are still on.':'Read '+r[i].toFixed(2)+' once. It stays there until you ask again.'};
+$('sb').onclick=function(){sub=!sub;this.setAttribute('aria-pressed',sub);this.textContent=sub?'Subscribed':'Subscribe';$('log').textContent=sub?'Subscribed. Each new reading arrives by itself.':'Unsubscribed. The phone keeps the last value it got.'}})();
+</script></body></html>

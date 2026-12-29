@@ -1,28 +1,59 @@
 #include <Arduino.h>
 #include <FreematicsPlus.h>   // FreematicsESP32 (board + STM32 link) and COBD (OBD-II)
+#include <BLEDevice.h>        // Bluetooth Low Energy, part of the ESP32 Arduino framework
+#include <BLE2902.h>          // descriptor the phone writes to turn notifications on
 
-#define LED_PIN         4     // on-board LED (verify), or 26 for an external LED
-#define LED_ACTIVE_HIGH 1
+// These must match MainActivity.java in the Android app EXACTLY
+#define BLE_DEVICE_NAME     "FuelEfficiencyPi"
+#define SERVICE_UUID        "12345678-1234-5678-1234-56789abcdef0"
+#define CHARACTERISTIC_UUID "12345678-1234-5678-1234-56789abcdef1"
 
 FreematicsESP32 sys;          // talks to the STM32 co-processor over UART
 COBD obd;                     // sends OBD requests through that link
 
-static inline void ledWrite(bool on) {
-  digitalWrite(LED_PIN, (on == (bool)LED_ACTIVE_HIGH) ? HIGH : LOW);
-}
+// Carries the latest MAF reading (g/s) from obdTask (core 1) to bleTask (core 0).
+// It holds one item, and a new reading overwrites the old one.
+// NAN means "no valid reading".
+QueueHandle_t mafQueue;
 
-// Task 1: status LED, 1 Hz
-void blinkTask(void *pv) {
-  pinMode(LED_PIN, OUTPUT);
+// Advertising stops when a phone connects, so restart it when the phone leaves
+class ServerCallbacks : public BLEServerCallbacks {
+  void onDisconnect(BLEServer *server) override {
+    BLEDevice::startAdvertising();
+  }
+};
+
+// Task 1: Bluetooth. Publishes each new MAF reading to the phone.
+void bleTask(void *pv) 
+{
+  BLEDevice::init(BLE_DEVICE_NAME);
+  BLEServer *server = BLEDevice::createServer();
+  server->setCallbacks(new ServerCallbacks());
+
+  BLEService *service = server->createService(SERVICE_UUID);
+  BLECharacteristic *mafChar = service->createCharacteristic(
+      CHARACTERISTIC_UUID,
+      BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+  mafChar->addDescriptor(new BLE2902());
+
+  float maf = NAN;
+  mafChar->setValue(maf);     // 4-byte little-endian float, same as struct.pack('<f')
+  service->start();
+
+  // Put the name in the main advertising packet; the app finds us by name
+  BLEDevice::getAdvertising()->setScanResponse(false);
+  BLEDevice::startAdvertising();
+  Serial.println("BLE advertising as " BLE_DEVICE_NAME);
+
   for (;;) {
-    ledWrite(true);
-    vTaskDelay(pdMS_TO_TICKS(500));
-    ledWrite(false);
-    vTaskDelay(pdMS_TO_TICKS(500));
+    // Blocked here, using no CPU, until obdTask posts a reading
+    xQueueReceive(mafQueue, &maf, portMAX_DELAY);
+    mafChar->setValue(maf);   // returned when the phone does a read
+    mafChar->notify();        // pushed to the phone if it has subscribed
   }
 }
 
-// Task 2: connect to the vehicle, then read fuel level every 2 seconds
+// Task 2: connect to the vehicle, then read MAF flow every 2 seconds
 void obdTask(void *pv) {
   Serial.println("Connecting to vehicle via OBD-II...");
   while (!obd.init()) 
@@ -31,28 +62,32 @@ void obdTask(void *pv) {
     vTaskDelay(pdMS_TO_TICKS(3000));
   }
   Serial.println("OBD connected");
-  Serial.printf("Fuel level PID (0x2F) reported supported by vehicle: %s\n",
-                obd.isValidPID(PID_FUEL_LEVEL) ? "yes" : "no");
+  Serial.printf("MAF Flow PID (0x10) reported supported by vehicle: %s\n",
+                obd.isValidPID(PID_MAF_FLOW) ? "yes" : "no");
 
   int failures = 0;
   for (;;) 
   {
-    int fuel = 0;
-    if (obd.readPID(PID_FUEL_LEVEL, fuel)) 
+    int maf_flow = 0;
+    float maf = NAN;            // stays NAN if the read fails
+    if (obd.readPID(PID_MAF_FLOW, maf_flow)) 
     {
       failures = 0;
-      Serial.printf("Fuel level: %d%%\n", fuel);
+      maf = maf_flow / 100.0f;
+      Serial.printf("MAF flow: %.2f g/s\n", maf);
     } 
     else 
     {
       failures++;
-      Serial.printf("Fuel level: no response (%d in a row)\n", failures);
-      if (failures >= 5) 
-      {
-        Serial.println("Re-initializing OBD connection...");
-        obd.init();
-        failures = 0;
-      }
+      Serial.printf("MAF Flow: no response (%d in a row)\n", failures);
+    }
+    xQueueOverwrite(mafQueue, &maf);   // hand the reading to bleTask, never blocks
+
+    if (failures >= 5) 
+    {
+      Serial.println("Re-initializing OBD connection...");
+      obd.init();
+      failures = 0;
     }
     vTaskDelay(pdMS_TO_TICKS(2000));
   }
@@ -61,15 +96,17 @@ void obdTask(void *pv) {
 void setup() {
   Serial.begin(115200);
   delay(500);
-  Serial.println("Freematics ONE+ OBD fuel level reader starting");
+  Serial.println("Freematics ONE+ OBD MAF flow reader starting");
 
-  xTaskCreatePinnedToCore(blinkTask, "blink", 2048, NULL, 1, NULL, 0);
+  mafQueue = xQueueCreate(1, sizeof(float));   // must exist before either task runs
+
+  xTaskCreatePinnedToCore(bleTask, "ble", 6144, NULL, 1, NULL, 0);
 
   // Call sys.begin() exactly once. Calling it repeatedly in a loop can trigger
   // "uart: UART Driver already installed" errors.
   if (!sys.begin()) {
     Serial.println("ERROR: STM32 co-processor not found / board init failed");
-    return;   // blink task keeps running; loop() below deletes itself
+    return;   // BLE task keeps running; loop() below deletes itself
   }
   Serial.println("Board initialized, co-processor link is up");
 
