@@ -23,7 +23,8 @@ COBD obd;                     // sends OBD requests through that link
 //   maf NAN,   info "*..."  not reading yet; info = what the board is doing
 // 4 + 16 = 20 bytes, the most one notification holds at the default BLE size.
 #define INFO_LEN 16
-struct Reading {
+struct Reading
+{
   float maf;                  // g/s
   char info[INFO_LEN + 1];    // +1 for the string terminator, which isn't sent
 };
@@ -32,7 +33,8 @@ struct Reading {
 // It holds one item, and a new reading overwrites the old one.
 QueueHandle_t mafQueue;
 
-void postReading(float maf, const char *info) {
+void postReading(float maf, const char *info)
+{
   Reading r = {};
   r.maf = maf;
   strlcpy(r.info, info, sizeof(r.info));
@@ -40,14 +42,16 @@ void postReading(float maf, const char *info) {
 }
 
 // Advertising stops when a phone connects, so restart it when the phone leaves
-class ServerCallbacks : public BLEServerCallbacks {
-  void onDisconnect(BLEServer *server) override {
+class ServerCallbacks : public BLEServerCallbacks
+{
+  void onDisconnect(BLEServer *server) override
+  {
     BLEDevice::startAdvertising();
   }
 };
 
 // Task 1: Bluetooth. Publishes each new MAF reading to the phone.
-void bleTask(void *pv) 
+void bleTask(void *pv)
 {
   BLEDevice::init(BLE_DEVICE_NAME);
   BLEServer *server = BLEDevice::createServer();
@@ -68,7 +72,8 @@ void bleTask(void *pv)
   BLEDevice::startAdvertising();
   Serial.println("BLE advertising as " BLE_DEVICE_NAME);
 
-  for (;;) {
+  for (;;)
+  {
     // Blocked here, using no CPU, until obdTask posts a reading
     xQueueReceive(mafQueue, &r, portMAX_DELAY);
     mafChar->setValue((uint8_t *)&r, sizeof(r.maf) + strlen(r.info));
@@ -78,7 +83,8 @@ void bleTask(void *pv)
 
 // Turns a raw reply into one short line: control characters become spaces.
 // Returns "" if nothing readable came back.
-const char *cleanReply(char *buf) {
+const char *cleanReply(char *buf)
+{
   for (char *c = buf; *c; c++) if (*c < ' ' || *c > '~') *c = ' ';
   while (*buf == ' ') buf++;
   return buf;
@@ -91,7 +97,8 @@ enum MafResult { MAF_OK, MAF_ERROR, MAF_SILENT };
 //   MAF_OK      maf was read
 //   MAF_ERROR   something answered, but not with a MAF value; see info
 //   MAF_SILENT  nothing came back at all; info says how long we waited
-MafResult readMaf(float &maf, char *info, size_t infoSize) {
+MafResult readMaf(float &maf, char *info, size_t infoSize)
+{
   char buf[64] = "";
   while (sys.link->read() >= 0) {}   // drop any late reply to an earlier request
 
@@ -101,14 +108,16 @@ MafResult readMaf(float &maf, char *info, size_t infoSize) {
 
   unsigned int a, b;
   const char *p = strstr(buf, "41 10 ");
-  if (p && !strstr(buf, "ERROR") && sscanf(p + 6, "%2x %2x", &a, &b) == 2) {
+  if (p && !strstr(buf, "ERROR") && sscanf(p + 6, "%2x %2x", &a, &b) == 2)
+  {
     maf = (a * 256 + b) / 100.0f;
     info[0] = 0;
     return MAF_OK;
   }
 
   const char *text = cleanReply(buf);
-  if (*text) {
+  if (*text)
+  {
     strlcpy(info, text, infoSize);
     Serial.printf("MAF failed after %u ms, reply: \"%s\"\n", took, text);
     return MAF_ERROR;
@@ -119,10 +128,12 @@ MafResult readMaf(float &maf, char *info, size_t infoSize) {
 }
 
 // Keeps trying until the car answers
-void connectToCar() {
+void connectToCar()
+{
   Serial.println("Connecting to vehicle via OBD-II...");
   postReading(NAN, "*Connecting car");
-  while (!obd.init()) {
+  while (!obd.init())
+  {
     Serial.println("OBD init failed. Is the ignition on (or emulator powered)? Retrying in 3 s");
     postReading(NAN, "*Car not found");
     vTaskDelay(pdMS_TO_TICKS(3000));
@@ -131,31 +142,39 @@ void connectToCar() {
 }
 
 // Task 2: connect to the vehicle, then read MAF flow every POLL_MS
-void obdTask(void *pv) {
+void obdTask(void *pv)
+{
   connectToCar();
 
   uint32_t lastPost = 0;
   int failures = 0;
-  for (;;) {
+  float fuel_total = 0;
+  for (;;)
+  {
     float maf = NAN;            // stays NAN if the read fails
     char error[INFO_LEN + 1];
     MafResult result = readMaf(maf, error, sizeof(error));
 
-    if (result == MAF_OK) {
+    if (result == MAF_OK)
+    {
       failures = 0;
-      if (millis() - lastPost >= POST_MS) {
+      if (millis() - lastPost >= POST_MS)
+      {
         lastPost = millis();
         Serial.printf("MAF flow: %.2f g/s\n", maf);
         postReading(maf, "");
       }
-    } else {
+    }
+    else
+    {
       failures++;
       postReading(NAN, error);
       vTaskDelay(pdMS_TO_TICKS(100));   // let bleTask send it before the next post
 
       // Silence means the OBD chip has stopped, and only a reconnect revives it.
       // Other errors may pass, so give those five tries.
-      if (result == MAF_SILENT || failures >= 5) {
+      if (result == MAF_SILENT || failures >= 5)
+      {
         connectToCar();
         failures = 0;
       }
@@ -164,7 +183,8 @@ void obdTask(void *pv) {
   }
 }
 
-void setup() {
+void setup()
+{
   Serial.begin(115200);
   delay(500);
   Serial.println("Freematics ONE+ OBD MAF flow reader starting");
@@ -176,7 +196,8 @@ void setup() {
   // Retry until the STM32 co-processor answers. The first call also sets up the
   // cellular UART; retries pass useCellular = false so that isn't installed twice.
   bool ready = sys.begin();
-  while (!ready) {
+  while (!ready)
+  {
     Serial.println("ERROR: STM32 co-processor not found. Retrying in 2 s");
     postReading(NAN, "*No OBD chip");
     vTaskDelay(pdMS_TO_TICKS(2000));
@@ -189,6 +210,7 @@ void setup() {
   xTaskCreatePinnedToCore(obdTask, "obd", 6144, NULL, 1, NULL, 1);
 }
 
-void loop() {
+void loop()
+{
   vTaskDelete(NULL);
 }
