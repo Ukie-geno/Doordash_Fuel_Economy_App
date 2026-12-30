@@ -1,0 +1,363 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>How the fuel app firmware works</title><style>
+:root{color-scheme:light dark;--bg:#f2f6f7;--card:#fff;--ink:#13232c;--mute:#50636e;--line:#cbd7dc;--board:#0a6680;--boardbg:#d9edf2;--phone:#b0440f;--phonebg:#fbe5d8;--code:#e8eff1;--com:#5a6d62;--str:#8a4a00;--kw:#0a6680}
+@media (prefers-color-scheme:dark){:root{--bg:#0f191e;--card:#17252c;--ink:#e4edf0;--mute:#9db0b9;--line:#2f434d;--board:#6cc6de;--boardbg:#12404e;--phone:#f7a274;--phonebg:#542a14;--code:#0a1216;--com:#8fa598;--str:#eab676;--kw:#7bcbe0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:48px 20px 80px}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.12;letter-spacing:-.02em;margin:0 0 16px;text-wrap:balance}
+h2{font-size:27px;line-height:1.25;margin:64px 0 12px;letter-spacing:-.01em;text-wrap:balance}
+h3{font-size:19px;margin:40px 0 8px}
+p,li{max-width:68ch}p{margin:0 0 14px}
+code,pre,.m{font-family:"Cascadia Code","Cascadia Mono",Consolas,monospace}
+code{font-size:.87em;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.b{color:var(--board);font-weight:600}.p{color:var(--phone);font-weight:600}
+nav{display:flex;flex-wrap:wrap;gap:6px 20px;margin:20px 0 0}a{color:var(--board)}
+figure{margin:22px 0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.sc{overflow-x:auto}figure svg{display:block;width:100%;min-width:640px;height:auto}
+figcaption{color:var(--mute);font-size:15px;margin-top:12px}
+svg text{font-family:"Segoe UI",system-ui,sans-serif;font-size:15px;fill:var(--ink)}
+svg .mo{font-family:"Cascadia Code",Consolas,monospace;font-size:13px;fill:var(--mute)}
+svg .h{font-weight:600;font-size:17px}svg .mu{fill:var(--mute)}
+.fb{fill:var(--boardbg);stroke:var(--board)}.fp{fill:var(--phonebg);stroke:var(--phone)}
+.lb{stroke:var(--board);fill:none;stroke-width:2}.lp{stroke:var(--phone);fill:none;stroke-width:2}
+.hb{fill:var(--board)}.hp{fill:var(--phone)}.band{fill:var(--code)}
+pre{margin:0;background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.65}
+pre .n{display:inline-block;width:3ch;margin-right:1.5ch;text-align:right;color:var(--mute);user-select:none}
+.c{color:var(--com)}.s{color:var(--str)}.k{color:var(--kw)}
+.step{margin:0 0 30px}.step>p,.step>ul{margin-top:12px}
+.pk{display:flex;gap:3px;font-size:14px;text-align:center}.pk div{padding:12px 4px;border-radius:5px;background:var(--code);min-width:0}.pk .on{background:var(--boardbg);font-weight:600}
+.nest{border:1.5px solid var(--board);border-radius:10px;padding:14px;margin-top:12px}.nest .nest{background:var(--boardbg)}.nest .nest .nest{background:var(--card)}
+.nest small{color:var(--mute);font-size:14px;display:block}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sim{display:grid;grid-template-columns:1fr 1fr;gap:16px}.dev{border-radius:10px;padding:16px;border:1.5px solid}
+.dev.x{background:var(--boardbg);border-color:var(--board)}.dev.y{background:var(--phonebg);border-color:var(--phone)}
+.val{font-size:32px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.3}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+button{font:inherit;font-size:16px;padding:8px 16px;border-radius:7px;border:1.5px solid var(--phone);background:var(--card);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--phone);color:var(--card)}button:focus-visible,a:focus-visible{outline:3px solid var(--board);outline-offset:2px}
+#log{min-height:1.6em;margin:12px 0 0;color:var(--mute);font-size:15px}
+.by{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}.by div{background:var(--boardbg);border-radius:6px;padding:10px 2px;font-size:20px}
+table{border-collapse:collapse;width:100%;font-size:15.5px}th,td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
+@media(max-width:600px){.two,.sim{grid-template-columns:1fr}h2{margin-top:48px}}
+.n{margin:12px 0 0}div.n>p,div.n>ul{margin-bottom:12px}ul{padding-left:22px;margin-top:0}
+input{font:18px "Cascadia Code",Consolas,monospace;width:100%;max-width:380px;padding:9px 12px;margin-top:6px;border:1.5px solid var(--board);border-radius:7px;background:var(--code);color:var(--ink)}
+.ex{padding-left:26px}.ex>li{margin-bottom:22px}.done{color:var(--mute);margin:4px 0}summary{cursor:pointer;color:var(--board)}details{margin-top:4px}
+</style></head><body><main><h1>How the fuel app firmware works</h1>
+<p>This is the program running on your Freematics ONE+. It asks the car for airflow five times a second and sends the result to your phone. This page explains every part of <code>main.cpp</code>, then gives you a path for writing it again yourself.</p>
+<nav><a href="#path">The path of a reading</a><a href="#tasks">Two tasks</a><a href="#queue">The queue</a><a href="#time">Timing</a><a href="#obd">Talking to the car</a><a href="#fail">Recovery</a><a href="#msg">The message</a><a href="#code">Code, line by line</a><a href="#build">Write it yourself</a></nav>
+
+<h2 id="path">A reading passes through three processors</h2>
+<p>Only the ESP32 runs your code. The STM32 on the same board has Freematics' own firmware and handles the car's CAN bus for you. When the code or the app says "OBD chip", it means the STM32.</p>
+<figure><div class="sc"><svg viewBox="0 0 820 250" role="img" aria-label="Engine computer to STM32 over CAN, STM32 to ESP32 over UART, obdTask to bleTask through a queue, ESP32 to phone over Bluetooth">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" class="hb"/></marker><marker id="q" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" class="hp"/></marker></defs>
+<rect x="8" y="90" width="104" height="70" rx="8" class="band"/><text x="60" y="120" text-anchor="middle" class="h">Engine</text><text x="60" y="142" text-anchor="middle" class="mu">computer</text>
+<rect x="164" y="30" width="520" height="190" rx="12" fill="none" stroke="var(--line)" stroke-width="2"/><text x="180" y="54" class="mu">Freematics ONE+</text>
+<rect x="180" y="90" width="96" height="70" rx="8" class="band"/><text x="228" y="120" text-anchor="middle" class="h">STM32</text><text x="228" y="142" text-anchor="middle" class="mu">OBD chip</text>
+<rect x="334" y="64" width="336" height="140" rx="8" fill="none" stroke="var(--line)" stroke-width="2"/><text x="348" y="86" class="h">ESP32</text>
+<rect x="348" y="100" width="96" height="50" rx="7" class="fb"/><text x="396" y="130" text-anchor="middle">obdTask</text>
+<rect x="484" y="108" width="40" height="34" rx="4" class="band"/><text x="504" y="130" text-anchor="middle" class="mo">1</text><text x="504" y="168" text-anchor="middle" class="mu">queue</text>
+<rect x="562" y="100" width="94" height="50" rx="7" class="fp"/><text x="609" y="130" text-anchor="middle">bleTask</text>
+<text x="396" y="190" text-anchor="middle" class="mu">core 1</text><text x="609" y="190" text-anchor="middle" class="mu">core 0</text>
+<rect x="736" y="90" width="76" height="70" rx="8" class="fp"/><text x="774" y="130" text-anchor="middle" class="h">Phone</text>
+<path d="M114 125H176" class="lb" marker-end="url(#a)"/><text x="138" y="82" text-anchor="middle" class="mo">CAN</text>
+<path d="M278 125H344" class="lb" marker-end="url(#a)"/><text x="305" y="82" text-anchor="middle" class="mo">UART</text>
+<path d="M446 125H480" class="lb" marker-end="url(#a)"/><path d="M526 125H558" class="lp" marker-end="url(#q)"/>
+<path d="M658 125H732" class="lp" marker-end="url(#q)"/><text x="710" y="82" text-anchor="middle" class="mo">BLE</text>
+</svg></div><figcaption>The arrows show the way a reading travels. Requests go the other way, from <span class="b">obdTask</span> to the engine computer.</figcaption></figure>
+
+<h2 id="tasks">Two tasks replace the bare-metal main loop</h2>
+<p>On bare metal you would have one <code>while(1)</code> that polls the car, services the radio and watches timers. Here there are two loops, each written as if it had the processor to itself. FreeRTOS decides which one runs.</p>
+<table><tr><th></th><th class="b">obdTask</th><th class="p">bleTask</th></tr>
+<tr><td>Job</td><td>Read the car, detect failures, reconnect</td><td>Send whatever arrives to the phone</td></tr>
+<tr><td>Core</td><td>1, away from Bluetooth</td><td>0, where the Bluetooth stack runs</td></tr>
+<tr><td>Waits on</td><td>The STM32's answer, then a 200 ms delay</td><td>The queue</td></tr>
+<tr><td>Only it may touch</td><td><code>obd</code> and <code>sys.link</code></td><td>The BLE objects</td></tr></table>
+<p style="margin-top:16px">The last row matters most. The Freematics library has no locking, so if two tasks sent commands to the STM32 at once, their bytes and replies would mix. Giving each device a single owner avoids needing a mutex.</p>
+<h3>If you know bare metal or Qt</h3>
+<table><tr><th>FreeRTOS</th><th>Bare metal</th><th>Qt</th></tr>
+<tr><td>Task</td><td>A main loop of its own</td><td><code>QThread</code></td></tr>
+<tr><td><code>vTaskDelay</code></td><td>A busy delay, except other code keeps running</td><td><code>QThread::msleep</code></td></tr>
+<tr><td>Queue</td><td>A buffer plus a "new data" flag</td><td>A queued signal and slot</td></tr>
+<tr><td>Blocked</td><td>Waiting for an interrupt in sleep mode</td><td>Waiting in the event loop</td></tr></table>
+
+<h2 id="queue">The queue holds only the newest reading</h2>
+<p>The queue has room for one item. <span class="b">obdTask</span> writes with <code>xQueueOverwrite</code>, which replaces an unread item instead of waiting. If Bluetooth stalls, the car side keeps going, and the phone gets the latest value rather than a backlog of old ones.</p>
+<p><span class="p">bleTask</span> reads with <code>xQueueReceive(..., portMAX_DELAY)</code>. That blocks it, using no processor time, until something arrives. FreeRTOS copies the whole <code>Reading</code> into and out of the queue, so the tasks never share a variable.</p>
+<p>The cost: two posts in quick succession can lose the first one. That is why line 154 waits 100 ms after posting an error, because reconnecting posts another message right away.</p>
+
+<h2 id="time">It reads often and reports less often</h2>
+<p>The car is read about every 200 ms, but a good reading goes to the phone only every 2 seconds. These are two separate settings, <code>POLL_MS</code> and <code>POST_MS</code>.</p>
+<figure><div class="sc"><svg viewBox="0 0 820 190" role="img" aria-label="Timeline: obdTask reads about nine times in two seconds and posts once, bleTask wakes once">
+<text x="8" y="56">obdTask</text><text x="8" y="126">bleTask</text>
+<rect x="90" y="34" width="720" height="34" class="band"/><rect x="90" y="104" width="720" height="34" class="band"/>
+<rect x="126" y="34" width="12" height="34" class="hb"/><rect x="196" y="34" width="12" height="34" class="hb"/><rect x="266" y="34" width="12" height="34" class="hb"/><rect x="336" y="34" width="12" height="34" class="hb"/><rect x="406" y="34" width="12" height="34" class="hb"/><rect x="476" y="34" width="12" height="34" class="hb"/><rect x="546" y="34" width="12" height="34" class="hb"/><rect x="616" y="34" width="12" height="34" class="hb"/><rect x="686" y="34" width="12" height="34" class="hb"/><rect x="756" y="34" width="12" height="34" class="hb"/>
+<path d="M132 68V100" class="lp" marker-end="url(#q)"/><path d="M762 68V100" class="lp" marker-end="url(#q)"/>
+<rect x="126" y="104" width="12" height="34" class="hp"/><rect x="756" y="104" width="12" height="34" class="hp"/>
+<text x="132" y="164" text-anchor="middle" class="mo">0 s</text><text x="762" y="164" text-anchor="middle" class="mo">about 2 s</text><text x="447" y="164" text-anchor="middle" class="mu">bleTask is blocked, waiting on the queue</text>
+</svg></div><figcaption>Each blue bar is one request and reply. Only the first and last here are posted. Not to exact scale.</figcaption></figure>
+<p><strong>Why 200 ms matters.</strong> With 2000 ms between requests, the OBD chip went silent after 3 to 5 readings. At 200 ms, on the same car and the same power, it gave 34 updates in a row without a failure. The exact reason inside the STM32 isn't known. Treat a short gap between requests as a rule for this board.</p>
+<p>A cycle is really 200 ms <em>plus</em> the time the request took, because the delay starts after the reply. When you add up fuel, measure the elapsed time with <code>millis()</code> instead of assuming 200 ms.</p>
+
+<h2 id="obd">Asking for airflow is a text conversation</h2>
+<p>The STM32 understands commands like an ELM327 adapter. You send text ending in a carriage return, and it answers in text ending with a <code>&gt;</code> prompt.</p>
+<pre><span class="c">you send</span>   0110\r        <span class="c">01 = current data, 10 = airflow (MAF)</span>
+<span class="c">you get</span>    41 10 01 56   <span class="c">41 = reply to 01, 10 = airflow, then two data bytes</span></pre>
+<p style="margin-top:14px">The data bytes are hexadecimal. The OBD-II formula is <code>(A × 256 + B) / 100</code>, so <code>01 56</code> is 1 × 256 + 86 = 342, or 3.42 g/s.</p>
+<h3>Try the reply checker</h3>
+<p>This follows the same decisions as <code>readMaf()</code>. Pick a reply or type your own.</p>
+<figure><label for="rep">Reply from the STM32</label><br><input id="rep" value="41 10 01 56" spellcheck="false" autocomplete="off">
+<div class="btns"><button data-r="41 10 01 56">Idle</button><button data-r="41 10 08 69">Revving</button><button data-r="NO DATA">No data</button><button data-r="41 0D 28">Wrong value</button><button data-r="">Silence</button></div>
+<p id="out" class="val" style="margin-top:16px" aria-live="polite"></p><p id="why" style="margin:0"></p></figure>
+
+<h2 id="fail">Silence and errors are handled differently</h2>
+<p><code>readMaf()</code> returns one of three results, and <span class="b">obdTask</span> acts on each.</p>
+<figure><div class="sc"><svg viewBox="0 0 820 330" role="img" aria-label="Flowchart: connect, read, then OK goes back to read, an error counts up to five, and silence reconnects at once">
+<rect x="20" y="130" width="150" height="60" rx="8" class="fb"/><text x="95" y="156" text-anchor="middle" class="h">Connect to car</text><text x="95" y="177" text-anchor="middle" class="mu">retry every 3 s</text>
+<rect x="270" y="130" width="140" height="60" rx="8" class="fb"/><text x="340" y="156" text-anchor="middle" class="h">Read MAF</text><text x="340" y="177" text-anchor="middle" class="mu">up to 1 s</text>
+<path d="M172 160H266" class="lb" marker-end="url(#a)"/><text x="218" y="150" text-anchor="middle" class="mu">connected</text>
+<rect x="560" y="20" width="240" height="60" rx="8" class="band"/><text x="680" y="46" text-anchor="middle" class="h">MAF_OK</text><text x="680" y="67" text-anchor="middle" class="mu">post if 2 s have passed</text>
+<rect x="560" y="130" width="240" height="60" rx="8" class="band"/><text x="680" y="156" text-anchor="middle" class="h">MAF_ERROR</text><text x="680" y="177" text-anchor="middle" class="mu">post the reply, count it</text>
+<rect x="560" y="240" width="240" height="60" rx="8" class="band"/><text x="680" y="266" text-anchor="middle" class="h">MAF_SILENT</text><text x="680" y="287" text-anchor="middle" class="mu">post "no reply"</text>
+<path d="M412 150L556 56" class="lb" marker-end="url(#a)"/><path d="M412 160H556" class="lb" marker-end="url(#a)"/><path d="M412 170L556 264" class="lb" marker-end="url(#a)"/>
+<path d="M560 36H340V126" class="lb" marker-end="url(#a)"/><text x="350" y="28" class="mu">wait 200 ms, read again</text>
+<path d="M560 284H95V194" class="lb" marker-end="url(#a)"/><text x="110" y="276" class="mu">silence: reconnect now</text>
+</svg></div><figcaption>An error also waits 200 ms and reads again, until the fifth in a row, which reconnects like silence does.</figcaption></figure>
+<p><strong>An error</strong> such as <code>NO DATA</code> means the STM32 is alive, so trying again is cheap. <strong>Silence</strong> means it stopped answering. In your car tests, retrying never helped and reconnecting did, most likely because <code>obd.init()</code> starts by resetting the chip with <code>ATZ</code>.</p>
+
+<h2 id="msg">Each message is up to 20 bytes</h2>
+<div class="pk"><div class="on" style="flex:4">MAF<br>4-byte float</div><div style="flex:12">text<br>0 to 16 characters</div></div>
+<p style="margin-top:14px">A basic BLE notification carries 20 bytes, which is where the 16-character limit comes from. The combination tells the app what happened:</p>
+<table><tr><th>MAF</th><th>Text</th><th>Meaning</th></tr>
+<tr><td>3.42</td><td>empty</td><td>A normal reading</td></tr>
+<tr><td>NaN</td><td><code>no reply 1000ms</code></td><td>A failed reading, with the reason</td></tr>
+<tr><td>NaN</td><td><code>*Connecting car</code></td><td>Not reading yet. The <code>*</code> marks a board status</td></tr></table>
+<p style="margin-top:14px"><code>NaN</code> means "not a number". It works better than 0 for "no reading", because 0 g/s could be a real value with the engine off.</p>
+
+<h2 id="code">The code, line by line</h2>
+<p>These sections are in file order and cover all of <code>main.cpp</code>.</p>
+<h3>Libraries and names</h3><pre><span class="n">1</span>#include &lt;Arduino.h&gt;
+<span class="n">2</span>#include &lt;FreematicsPlus.h&gt;   <span class="c">// FreematicsESP32 (board + STM32 link) and COBD (OBD-II)</span>
+<span class="n">3</span>#include &lt;BLEDevice.h&gt;        <span class="c">// Bluetooth Low Energy, part of the ESP32 Arduino framework</span>
+<span class="n">4</span>#include &lt;BLE2902.h&gt;          <span class="c">// descriptor the phone writes to turn notifications on</span>
+<span class="n">5</span>
+<span class="n">6</span><span class="c">// These must match MainActivity.java in the Android app EXACTLY</span>
+<span class="n">7</span>#define BLE_DEVICE_NAME     <span class="s">"FuelEfficiencyPi"</span>
+<span class="n">8</span>#define SERVICE_UUID        <span class="s">"12345678-1234-5678-1234-56789abcdef0"</span>
+<span class="n">9</span>#define CHARACTERISTIC_UUID <span class="s">"12345678-1234-5678-1234-56789abcdef1"</span></pre>
+<div class="n"><p>The two UUIDs and the name must match <code>MainActivity.java</code>. The app looks for the name while scanning, then uses the UUIDs to find the right value.</p></div>
+<h3>Timing and the two library objects</h3><pre><span class="n">11</span><span class="c">// How often obdTask asks the car for MAF. Don't slow this down much: with 2000 ms</span>
+<span class="n">12</span><span class="c">// between requests, the OBD chip went silent after 3 to 5 readings.</span>
+<span class="n">13</span>#define POLL_MS 200
+<span class="n">14</span><span class="c">// How often a good reading is sent to the phone</span>
+<span class="n">15</span>#define POST_MS 2000
+<span class="n">16</span>
+<span class="n">17</span>FreematicsESP32 sys;          <span class="c">// talks to the STM32 co-processor over UART</span>
+<span class="n">18</span>COBD obd;                     <span class="c">// sends OBD requests through that link</span></pre>
+<div class="n"><p><code>sys</code> represents the board and creates the UART link to the STM32. <code>obd</code> speaks OBD-II over that link. Nothing happens yet: the hardware starts in <code>setup()</code>.</p></div>
+<h3>The message and the queue</h3><pre><span class="n">20</span><span class="c">// What the phone receives: the MAF value, then a short text.</span>
+<span class="n">21</span><span class="c">//   maf valid, info empty   normal reading</span>
+<span class="n">22</span><span class="c">//   maf NAN,   info set     failed; info = what came back from the car</span>
+<span class="n">23</span><span class="c">//   maf NAN,   info "*..."  not reading yet; info = what the board is doing</span>
+<span class="n">24</span><span class="c">// 4 + 16 = 20 bytes, the most one notification holds at the default BLE size.</span>
+<span class="n">25</span>#define INFO_LEN 16
+<span class="n">26</span><span class="k">struct</span> Reading {
+<span class="n">27</span>  <span class="k">float</span> maf;                  <span class="c">// g/s</span>
+<span class="n">28</span>  <span class="k">char</span> info[INFO_LEN + 1];    <span class="c">// +1 for the string terminator, which isn't sent</span>
+<span class="n">29</span>};
+<span class="n">30</span>
+<span class="n">31</span><span class="c">// Carries the latest Reading from obdTask (core 1) to bleTask (core 0).</span>
+<span class="n">32</span><span class="c">// It holds one item, and a new reading overwrites the old one.</span>
+<span class="n">33</span>QueueHandle_t mafQueue;
+<span class="n">34</span>
+<span class="n">35</span><span class="k">void</span> postReading(<span class="k">float</span> maf, <span class="k">const</span> <span class="k">char</span> *info) {
+<span class="n">36</span>  Reading r = {};
+<span class="n">37</span>  r.maf = maf;
+<span class="n">38</span>  strlcpy(r.info, info, <span class="k">sizeof</span>(r.info));
+<span class="n">39</span>  xQueueOverwrite(mafQueue, &amp;r);   <span class="c">// never blocks</span>
+<span class="n">40</span>}</pre>
+<div class="n"><ul><li><code>INFO_LEN + 1</code> leaves room for the zero that ends a C string.</li><li><code>Reading r = {}</code> clears every byte first.</li><li><code>strlcpy</code> cuts long text to fit, so it can't write past the end.</li><li>Any code can call <code>postReading()</code> without knowing about Bluetooth.</li></ul></div>
+<h3>When the phone disconnects</h3><pre><span class="n">42</span><span class="c">// Advertising stops when a phone connects, so restart it when the phone leaves</span>
+<span class="n">43</span><span class="k">class</span> ServerCallbacks : <span class="k">public</span> BLEServerCallbacks {
+<span class="n">44</span>  <span class="k">void</span> onDisconnect(BLEServer *server) <span class="k">override</span> {
+<span class="n">45</span>    BLEDevice::startAdvertising();
+<span class="n">46</span>  }
+<span class="n">47</span>};</pre>
+<div class="n"><p>The board stops advertising when a phone connects. Without this, you could connect only once per power-up. The BLE library calls <code>onDisconnect</code> for you, like a virtual event handler in Qt.</p></div>
+<h3>bleTask: set up Bluetooth</h3><pre><span class="n">49</span><span class="c">// Task 1: Bluetooth. Publishes each new MAF reading to the phone.</span>
+<span class="n">50</span><span class="k">void</span> bleTask(<span class="k">void</span> *pv) 
+<span class="n">51</span>{
+<span class="n">52</span>  BLEDevice::init(BLE_DEVICE_NAME);
+<span class="n">53</span>  BLEServer *server = BLEDevice::createServer();
+<span class="n">54</span>  server-&gt;setCallbacks(<span class="k">new</span> ServerCallbacks());
+<span class="n">55</span>
+<span class="n">56</span>  BLEService *service = server-&gt;createService(SERVICE_UUID);
+<span class="n">57</span>  BLECharacteristic *mafChar = service-&gt;createCharacteristic(
+<span class="n">58</span>      CHARACTERISTIC_UUID,
+<span class="n">59</span>      BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+<span class="n">60</span>  mafChar-&gt;addDescriptor(<span class="k">new</span> BLE2902());
+<span class="n">61</span>
+<span class="n">62</span>  Reading r = {<span class="k">NAN</span>, <span class="s">""</span>};
+<span class="n">63</span>  mafChar-&gt;setValue(r.maf);   <span class="c">// 4-byte little-endian float, same as struct.pack('&lt;f')</span>
+<span class="n">64</span>  service-&gt;start();
+<span class="n">65</span>
+<span class="n">66</span>  <span class="c">// Put the name in the main advertising packet; the app finds us by name</span>
+<span class="n">67</span>  BLEDevice::getAdvertising()-&gt;setScanResponse(<span class="k">false</span>);
+<span class="n">68</span>  BLEDevice::startAdvertising();
+<span class="n">69</span>  Serial.println(<span class="s">"BLE advertising as "</span> BLE_DEVICE_NAME);</pre>
+<div class="n"><ul><li>The order is server, service, characteristic, then start and advertise.</li><li><code>BLE2902</code> is the switch the phone writes to turn on live updates.</li><li><code>setScanResponse(false)</code> keeps the name in the main advertising packet, where the app finds it.</li><li><code>void *pv</code> is an optional argument for the task. It isn't used here.</li></ul></div>
+<h3>bleTask: the loop</h3><pre><span class="n">71</span>  <span class="k">for</span> (;;) {
+<span class="n">72</span>    <span class="c">// Blocked here, using no CPU, until obdTask posts a reading</span>
+<span class="n">73</span>    xQueueReceive(mafQueue, &amp;r, portMAX_DELAY);
+<span class="n">74</span>    mafChar-&gt;setValue((<span class="k">uint8_t</span> *)&amp;r, <span class="k">sizeof</span>(r.maf) + strlen(r.info));
+<span class="n">75</span>    mafChar-&gt;notify();        <span class="c">// pushed to the phone if it has subscribed</span>
+<span class="n">76</span>  }
+<span class="n">77</span>}</pre>
+<div class="n"><p>Wait, store the value, send it. The size passed to <code>setValue</code> is 4 bytes plus the length of the text, so an empty text sends only the float. This works because <code>maf</code> is first in the struct and <code>info</code> follows it with no gap.</p></div>
+<h3>Clean up a reply</h3><pre><span class="n">79</span><span class="c">// Turns a raw reply into one short line: control characters become spaces.</span>
+<span class="n">80</span><span class="c">// Returns "" if nothing readable came back.</span>
+<span class="n">81</span><span class="k">const</span> <span class="k">char</span> *cleanReply(<span class="k">char</span> *buf) {
+<span class="n">82</span>  <span class="k">for</span> (<span class="k">char</span> *c = buf; *c; c++) <span class="k">if</span> (*c &lt; ' ' || *c &gt; '~') *c = ' ';
+<span class="n">83</span>  <span class="k">while</span> (*buf == ' ') buf++;
+<span class="n">84</span>  <span class="k">return</span> buf;
+<span class="n">85</span>}</pre>
+<div class="n"><p>Replies contain carriage returns and sometimes the prompt. This turns them into spaces and skips any at the start, so the text is safe to print and send.</p></div>
+<h3>readMaf: ask the car</h3><pre><span class="n">87</span><span class="k">enum</span> MafResult { MAF_OK, MAF_ERROR, MAF_SILENT };
+<span class="n">88</span>
+<span class="n">89</span><span class="c">// Asks the car for MAF once. Same request as obd.readPID(), but on failure it</span>
+<span class="n">90</span><span class="c">// keeps the reply so we can see what went wrong.</span>
+<span class="n">91</span><span class="c">//   MAF_OK      maf was read</span>
+<span class="n">92</span><span class="c">//   MAF_ERROR   something answered, but not with a MAF value; see info</span>
+<span class="n">93</span><span class="c">//   MAF_SILENT  nothing came back at all; info says how long we waited</span>
+<span class="n">94</span>MafResult readMaf(<span class="k">float</span> &amp;maf, <span class="k">char</span> *info, <span class="k">size_t</span> infoSize) {
+<span class="n">95</span>  <span class="k">char</span> buf[64] = <span class="s">""</span>;
+<span class="n">96</span>  <span class="k">while</span> (sys.link-&gt;read() &gt;= 0) {}   <span class="c">// drop any late reply to an earlier request</span>
+<span class="n">97</span>
+<span class="n">98</span>  <span class="k">uint32_t</span> start = millis();
+<span class="n">99</span>  sys.link-&gt;sendCommand(<span class="s">"0110\r"</span>, buf, <span class="k">sizeof</span>(buf), 1000);
+<span class="n">100</span>  <span class="k">unsigned</span> took = millis() - start;</pre>
+<div class="n"><ul><li><code>float &amp;maf</code> is a reference, so the function can fill in the caller's variable.</li><li><code>buf[64] = ""</code> matters: if nothing arrives, the buffer must be empty, not full of leftovers.</li><li>The <code>while</code> discards bytes from an earlier late reply, so it can't be mistaken for this one.</li><li><code>sendCommand</code> waits up to 1000 ms for the reply. The task blocks inside the UART driver while it waits.</li></ul></div>
+<h3>readMaf: understand the answer</h3><pre><span class="n">102</span>  <span class="k">unsigned</span> <span class="k">int</span> a, b;
+<span class="n">103</span>  <span class="k">const</span> <span class="k">char</span> *p = strstr(buf, <span class="s">"41 10 "</span>);
+<span class="n">104</span>  <span class="k">if</span> (p &amp;&amp; !strstr(buf, <span class="s">"ERROR"</span>) &amp;&amp; sscanf(p + 6, <span class="s">"%2x %2x"</span>, &amp;a, &amp;b) == 2) {
+<span class="n">105</span>    maf = (a * 256 + b) / 100.0f;
+<span class="n">106</span>    info[0] = 0;
+<span class="n">107</span>    <span class="k">return</span> MAF_OK;
+<span class="n">108</span>  }
+<span class="n">109</span>
+<span class="n">110</span>  <span class="k">const</span> <span class="k">char</span> *text = cleanReply(buf);
+<span class="n">111</span>  <span class="k">if</span> (*text) {
+<span class="n">112</span>    strlcpy(info, text, infoSize);
+<span class="n">113</span>    Serial.printf(<span class="s">"MAF failed after %u ms, reply: \"%s\"\n"</span>, took, text);
+<span class="n">114</span>    <span class="k">return</span> MAF_ERROR;
+<span class="n">115</span>  }
+<span class="n">116</span>  snprintf(info, infoSize, <span class="s">"no reply %ums"</span>, took);
+<span class="n">117</span>  Serial.printf(<span class="s">"MAF failed: %s\n"</span>, info);
+<span class="n">118</span>  <span class="k">return</span> MAF_SILENT;
+<span class="n">119</span>}</pre>
+<div class="n"><ul><li><code>strstr</code> finds <code>41 10</code> anywhere, which still works if another computer in the car answers first.</li><li><code>sscanf</code> with <code>%2x</code> reads two hexadecimal digits at a time and returns how many values it found.</li><li>Dividing by <code>100.0f</code>, not <code>100</code>, keeps the decimals.</li></ul><p>This replaces <code>obd.readPID()</code>, which returns only true or false and hides the reason for a failure.</p></div>
+<h3>connectToCar</h3><pre><span class="n">121</span><span class="c">// Keeps trying until the car answers</span>
+<span class="n">122</span><span class="k">void</span> connectToCar() {
+<span class="n">123</span>  Serial.println(<span class="s">"Connecting to vehicle via OBD-II..."</span>);
+<span class="n">124</span>  postReading(<span class="k">NAN</span>, <span class="s">"*Connecting car"</span>);
+<span class="n">125</span>  <span class="k">while</span> (!obd.init()) {
+<span class="n">126</span>    Serial.println(<span class="s">"OBD init failed. Is the ignition on (or emulator powered)? Retrying in 3 s"</span>);
+<span class="n">127</span>    postReading(<span class="k">NAN</span>, <span class="s">"*Car not found"</span>);
+<span class="n">128</span>    vTaskDelay(pdMS_TO_TICKS(3000));
+<span class="n">129</span>  }
+<span class="n">130</span>  Serial.println(<span class="s">"OBD connected"</span>);
+<span class="n">131</span>}</pre>
+<div class="n"><p><code>obd.init()</code> resets the STM32, asks the car for its speed to prove the connection works, then loads the list of supported values. This function doesn't return until it succeeds, so whatever follows can assume there is a connection.</p></div>
+<h3>obdTask</h3><pre><span class="n">133</span><span class="c">// Task 2: connect to the vehicle, then read MAF flow every POLL_MS</span>
+<span class="n">134</span><span class="k">void</span> obdTask(<span class="k">void</span> *pv) {
+<span class="n">135</span>  connectToCar();
+<span class="n">136</span>
+<span class="n">137</span>  <span class="k">uint32_t</span> lastPost = 0;
+<span class="n">138</span>  <span class="k">int</span> failures = 0;
+<span class="n">139</span>  <span class="k">for</span> (;;) {
+<span class="n">140</span>    <span class="k">float</span> maf = <span class="k">NAN</span>;            <span class="c">// stays NAN if the read fails</span>
+<span class="n">141</span>    <span class="k">char</span> error[INFO_LEN + 1];
+<span class="n">142</span>    MafResult result = readMaf(maf, error, <span class="k">sizeof</span>(error));
+<span class="n">143</span>
+<span class="n">144</span>    <span class="k">if</span> (result == MAF_OK) {
+<span class="n">145</span>      failures = 0;
+<span class="n">146</span>      <span class="k">if</span> (millis() - lastPost &gt;= POST_MS) {
+<span class="n">147</span>        lastPost = millis();
+<span class="n">148</span>        Serial.printf(<span class="s">"MAF flow: %.2f g/s\n"</span>, maf);
+<span class="n">149</span>        postReading(maf, <span class="s">""</span>);
+<span class="n">150</span>      }
+<span class="n">151</span>    } <span class="k">else</span> {
+<span class="n">152</span>      failures++;
+<span class="n">153</span>      postReading(<span class="k">NAN</span>, error);
+<span class="n">154</span>      vTaskDelay(pdMS_TO_TICKS(100));   <span class="c">// let bleTask send it before the next post</span>
+<span class="n">155</span>
+<span class="n">156</span>      <span class="c">// Silence means the OBD chip has stopped, and only a reconnect revives it.</span>
+<span class="n">157</span>      <span class="c">// Other errors may pass, so give those five tries.</span>
+<span class="n">158</span>      <span class="k">if</span> (result == MAF_SILENT || failures &gt;= 5) {
+<span class="n">159</span>        connectToCar();
+<span class="n">160</span>        failures = 0;
+<span class="n">161</span>      }
+<span class="n">162</span>    }
+<span class="n">163</span>    vTaskDelay(pdMS_TO_TICKS(POLL_MS));
+<span class="n">164</span>  }
+<span class="n">165</span>}</pre>
+<div class="n"><ul><li><code>millis() - lastPost</code> stays correct even when <code>millis()</code> wraps around after about 49 days, because both are unsigned.</li><li>A task function must never return. This one loops forever.</li><li>Add your fuel total inside the <code>MAF_OK</code> branch but <em>outside</em> the 2-second <code>if</code>, so that every reading counts.</li></ul></div>
+<h3>setup and loop</h3><pre><span class="n">167</span><span class="k">void</span> setup() {
+<span class="n">168</span>  Serial.begin(115200);
+<span class="n">169</span>  delay(500);
+<span class="n">170</span>  Serial.println(<span class="s">"Freematics ONE+ OBD MAF flow reader starting"</span>);
+<span class="n">171</span>
+<span class="n">172</span>  mafQueue = xQueueCreate(1, <span class="k">sizeof</span>(Reading));   <span class="c">// must exist before either task runs</span>
+<span class="n">173</span>
+<span class="n">174</span>  xTaskCreatePinnedToCore(bleTask, <span class="s">"ble"</span>, 6144, <span class="k">NULL</span>, 1, <span class="k">NULL</span>, 0);
+<span class="n">175</span>
+<span class="n">176</span>  <span class="c">// Retry until the STM32 co-processor answers. The first call also sets up the</span>
+<span class="n">177</span>  <span class="c">// cellular UART; retries pass useCellular = false so that isn't installed twice.</span>
+<span class="n">178</span>  <span class="k">bool</span> ready = sys.begin();
+<span class="n">179</span>  <span class="k">while</span> (!ready) {
+<span class="n">180</span>    Serial.println(<span class="s">"ERROR: STM32 co-processor not found. Retrying in 2 s"</span>);
+<span class="n">181</span>    postReading(<span class="k">NAN</span>, <span class="s">"*No OBD chip"</span>);
+<span class="n">182</span>    vTaskDelay(pdMS_TO_TICKS(2000));
+<span class="n">183</span>    ready = sys.begin(<span class="k">true</span>, <span class="k">false</span>);
+<span class="n">184</span>  }
+<span class="n">185</span>  Serial.println(<span class="s">"Board initialized, co-processor link is up"</span>);
+<span class="n">186</span>
+<span class="n">187</span>  obd.begin(sys.link);
+<span class="n">188</span>
+<span class="n">189</span>  xTaskCreatePinnedToCore(obdTask, <span class="s">"obd"</span>, 6144, <span class="k">NULL</span>, 1, <span class="k">NULL</span>, 1);
+<span class="n">190</span>}
+<span class="n">191</span>
+<span class="n">192</span><span class="k">void</span> loop() {
+<span class="n">193</span>  vTaskDelete(<span class="k">NULL</span>);
+<span class="n">194</span>}</pre>
+<div class="n"><ul><li>The queue is created before either task, because both use it.</li><li><span class="p">bleTask</span> starts before the STM32 check, so the phone can show <code>No OBD chip</code> if it fails.</li><li><code>obdTask</code> starts last, once its link exists.</li><li>Arduino runs <code>setup()</code> and <code>loop()</code> in a task of their own. It has nothing left to do, so it deletes itself.</li></ul>
+<p>The arguments of <code>xTaskCreatePinnedToCore</code>, in order:</p><table><tr><td><code>obdTask</code></td><td>The function to run</td></tr><tr><td><code>"obd"</code></td><td>A name for debugging</td></tr><tr><td><code>6144</code></td><td>Stack size, in bytes on the ESP32</td></tr><tr><td><code>NULL</code></td><td>The argument passed as <code>pv</code></td></tr><tr><td><code>1</code></td><td>Priority. Higher numbers run first</td></tr><tr><td><code>NULL</code></td><td>Where to store a task handle, if you want one</td></tr><tr><td><code>1</code></td><td>The core</td></tr></table></div>
+
+<h2 id="build">Write it yourself, one working step at a time</h2>
+<p>Commit the working version first, so you can always go back to it. Then copy <code>platformio.ini</code> into a new project folder next to this one. It must sit inside the same <code>Freematics</code> folder, because it finds the libraries at <code>../libraries</code>.</p>
+<p>Get each step running before you start the next. Open a hint only when you're stuck.</p>
+<ol class="ex">
+<li><strong>Run two tasks.</strong> One prints "A" every 500 ms, the other "B" every 1300 ms.<p class="done">Done when both keep their own rhythm in the serial monitor.</p><details><summary>Hint</summary>Each task needs its own endless loop with <code>vTaskDelay</code>. Print <code>xPortGetCoreID()</code> to see which core it's on.</details></li>
+<li><strong>Pass a number between them.</strong> Task A counts up and posts to a one-item queue. Task B prints what it receives and has no delay of its own.<p class="done">Done when B prints only when A posts. Then make B slow and watch it skip numbers.</p><details><summary>Hint</summary>Create the queue before the tasks. Pass the <em>address</em> of your variable to both <code>xQueueOverwrite</code> and <code>xQueueReceive</code>.</details></li>
+<li><strong>Talk to the STM32.</strong> Call <code>sys.begin()</code>, send <code>ATI\r</code> and print the reply.<p class="done">Done when it prints a version line. The car's engine isn't needed for this one.</p><details><summary>Hint</summary>Use <code>sys.link-&gt;sendCommand(command, buffer, size, timeout)</code>. Don't forget the <code>\r</code>.</details></li>
+<li><strong>Read one value from the car.</strong> Call <code>obd.begin(sys.link)</code>, then <code>obd.init()</code>, then read engine speed with <code>obd.readPID(PID_RPM, value)</code>.<p class="done">Done when the number follows your foot on the pedal while parked.</p><details><summary>Hint</summary>Keep retrying <code>init()</code> until it returns true. Wait about 200 ms between reads.</details></li>
+<li><strong>Read airflow by hand.</strong> Send <code>0110\r</code>, print the raw text, then turn it into g/s yourself.<p class="done">Done when a warm idle shows roughly 2 to 4 g/s.</p><details><summary>Hint</summary>Find <code>41 10</code> first, then read two hexadecimal numbers after it. The reply checker above shows what each reply should give.</details></li>
+<li><strong>Send a fixed number to the phone.</strong> Leave the car out. Advertise, and notify 28.7 every 2 seconds.<p class="done">Done when the app shows <code>MAF = 28.70 g/s</code>.</p><details><summary>Hint</summary>If the app never finds the board, check the name. If it says the characteristic wasn't found, check the UUIDs.</details></li>
+<li><strong>Join them.</strong> Put step 5 in one task, step 6 in the other and the queue between them.<p class="done">Done when the app shows live airflow.</p><details><summary>Hint</summary>Nothing outside <code>obdTask</code> should use <code>obd</code> or <code>sys.link</code> once the task is running.</details></li>
+<li><strong>Break it on purpose.</strong> Turn the engine off, then on again. Make it recover without unplugging.<p class="done">Done when readings return on their own.</p><details><summary>Hint</summary>Send <code>NAN</code> on failure, count failures, and call <code>obd.init()</code> again. Decide which failures deserve an immediate reconnect.</details></li>
+<li><strong>Add something new: grams of fuel.</strong> For each good reading, add <code>airflow × seconds ÷ 14.1</code> to a total.<p class="done">Done when the total climbs slowly at idle and faster when you rev.</p><details><summary>Hint</summary>Measure the seconds since the previous good reading with <code>millis()</code>. After a long gap, decide whether to skip it instead of counting it. Fuel cut on downhills comes later.</details></li>
+</ol>
+<h3>Mistakes that are easy to make</h3>
+<table><tr><th>What you see</th><th>Likely cause</th></tr>
+<tr><td>Crash or reboot as soon as a task starts</td><td>The queue doesn't exist yet, or the task function returned</td></tr>
+<tr><td>"Stack canary watchpoint triggered"</td><td>The task's stack is too small for its buffers and prints</td></tr>
+<tr><td>Readings stop after a few seconds</td><td>The gap between requests is too long</td></tr>
+<tr><td>Garbled or swapped replies</td><td>Two tasks are using the STM32 link</td></tr>
+<tr><td>Whole numbers only, such as 3.00</td><td>Dividing by <code>100</code> instead of <code>100.0f</code></td></tr>
+<tr><td>The phone can connect only once</td><td>Advertising isn't restarted after a disconnect</td></tr></table>
+</main><script>
+var i=document.getElementById('rep'),o=document.getElementById('out'),w=document.getElementById('why');
+function go(){var t=i.value.replace(/[^ -~]/g,' ').trim(),m=/41 10 +([0-9a-f]{1,2})\s*([0-9a-f]{1,2})/i.exec(t);
+if(m&&t.indexOf('ERROR')<0){var a=parseInt(m[1],16),b=parseInt(m[2],16);o.textContent='MAF_OK: '+((a*256+b)/100).toFixed(2)+' g/s';w.textContent='('+a+' × 256 + '+b+') / 100'}
+else if(t){o.textContent='MAF_ERROR';w.textContent='Something answered, but not with airflow. The phone gets "'+t.slice(0,16)+'".'}
+else{o.textContent='MAF_SILENT';w.textContent='Nothing came back, so the firmware reconnects.'}}
+i.addEventListener('input',go);document.querySelectorAll('[data-r]').forEach(function(b){b.onclick=function(){i.value=b.dataset.r;go()}});go();
+</script></body></html>
